@@ -234,8 +234,13 @@ function findKwicHits(files, regexp) {
   return { hits, truncated };
 }
 
+// One shared collator is much faster than calling localeCompare per comparison.
+const kwicCollator = new Intl.Collator();
+
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // Neutralize spreadsheet formula injection: Excel/Sheets execute cells starting with these.
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -266,7 +271,8 @@ function KeywordContextTool({ uploadedFiles }) {
   }, [uploadedFiles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contextWords = Math.max(1, Math.min(KWIC_MAX_CONTEXT, Number(contextInput) || 1));
-  const multiFile = new Set(results.map(r => r.fileId)).size > 1 || selectedFileIds.length > 1;
+  const resultsSpanFiles = useMemo(() => new Set(results.map(r => r.fileId)).size > 1, [results]);
+  const multiFile = resultsSpanFiles || selectedFileIds.length > 1;
 
   const clearResults = () => {
     setResults([]);
@@ -303,29 +309,31 @@ function KeywordContextTool({ uploadedFiles }) {
     else if (truncated) setMessage({ kind: 'info', text: `Showing the first ${KWIC_MAX_HITS.toLocaleString()} hits. Narrow your search to see the rest.` });
   };
 
-  const wordAt = (words, n) =>
-    normalizeWord(n > 0 ? words[n - 1] : words[words.length + n]);
-
-  const sortKey = (item) => {
-    switch (sortBy) {
-      case 'file': return item.fileName.toLowerCase();
-      case 'keyword': return item.keyword.toLowerCase();
-      case '1L': return wordAt(item.leftWords, -1);
-      case '2L': return wordAt(item.leftWords, -2);
-      case '1R': return wordAt(item.rightWords, 1);
-      case '2R': return wordAt(item.rightWords, 2);
-      default: return null;
-    }
-  };
-
-  const sortedResults = [...results].sort((a, b) => {
-    const ka = sortKey(a);
-    const kb = sortKey(b);
-    let cmp = ka === null ? 0 : ka.localeCompare(kb);
-    // Ties (and "position" sort) fall back to document order.
-    if (cmp === 0) cmp = a.fileIndex - b.fileIndex || a.start - b.start;
-    return sortDir === 'asc' ? cmp : -cmp;
-  });
+  // Sorting is memoized so typing in the inputs doesn't re-sort tens of thousands of rows.
+  // Each row's key is computed once up front instead of inside every comparison.
+  const sortedResults = useMemo(() => {
+    const wordAt = (words, n) =>
+      normalizeWord(n > 0 ? words[n - 1] : words[words.length + n]);
+    const sortKey = (item) => {
+      switch (sortBy) {
+        case 'file': return item.fileName.toLowerCase();
+        case 'keyword': return item.keyword.toLowerCase();
+        case '1L': return wordAt(item.leftWords, -1);
+        case '2L': return wordAt(item.leftWords, -2);
+        case '1R': return wordAt(item.rightWords, 1);
+        case '2R': return wordAt(item.rightWords, 2);
+        default: return null;
+      }
+    };
+    const keyed = results.map(item => ({ item, key: sortKey(item) }));
+    keyed.sort((a, b) => {
+      let cmp = a.key === null ? 0 : kwicCollator.compare(a.key, b.key);
+      // Ties (and "position" sort) fall back to document order.
+      if (cmp === 0) cmp = a.item.fileIndex - b.item.fileIndex || a.item.start - b.item.start;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return keyed.map(k => k.item);
+  }, [results, sortBy, sortDir]);
 
   const toggleSort = (col) => {
     if (sortBy === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -352,8 +360,11 @@ function KeywordContextTool({ uploadedFiles }) {
     const a = document.createElement('a');
     a.href = url;
     a.download = `kwic-${query.replace(/[^\w-]+/g, '_').slice(0, 40) || 'results'}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    // Revoking synchronously can cancel the download in some browsers; wait a tick.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const expandedContext = (item) => {
@@ -369,14 +380,16 @@ function KeywordContextTool({ uploadedFiles }) {
   };
 
   // Summary: hits per file and distinct matched forms.
-  const perFile = {};
-  const forms = {};
-  results.forEach(r => {
-    perFile[r.fileName] = (perFile[r.fileName] || 0) + 1;
-    const form = caseSensitive ? r.keyword : r.keyword.toLowerCase();
-    forms[form] = (forms[form] || 0) + 1;
-  });
-  const formList = Object.entries(forms).sort((a, b) => b[1] - a[1]);
+  const { perFile, formList } = useMemo(() => {
+    const perFile = {};
+    const forms = {};
+    results.forEach(r => {
+      perFile[r.fileName] = (perFile[r.fileName] || 0) + 1;
+      const form = caseSensitive ? r.keyword : r.keyword.toLowerCase();
+      forms[form] = (forms[form] || 0) + 1;
+    });
+    return { perFile, formList: Object.entries(forms).sort((a, b) => b[1] - a[1]) };
+  }, [results, caseSensitive]);
 
   const columnCount = multiFile ? 5 : 4;
   const visibleResults = sortedResults.slice(0, visibleCount);
