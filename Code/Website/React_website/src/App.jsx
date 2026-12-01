@@ -283,11 +283,24 @@ function KeywordContextTool({ uploadedFiles }) {
   // After a search has been run, changing the file selection re-runs it.
   const changeFileSelection = (next) => {
     setSelectedFileIds(next);
-    if (hasSearched) runSearch(next);
+    if (hasSearched) runSearch({ fileIds: next });
     else clearResults();
   };
 
-  const runSearch = (fileIds = selectedFileIds) => {
+  // Same for the match options: toggling one re-runs an existing search.
+  const changeOption = (setter, key) => (e) => {
+    const value = e.target.checked;
+    setter(value);
+    if (hasSearched) runSearch({ [key]: value });
+  };
+
+  const runSearch = (overrides = {}) => {
+    const {
+      fileIds = selectedFileIds,
+      isRegex: useRegex = isRegex,
+      caseSensitive: matchCase = caseSensitive,
+      wholeWord: matchWhole = wholeWord,
+    } = overrides;
     clearResults();
     setVisibleCount(KWIC_PAGE_SIZE);
     if (!query.trim()) return;
@@ -296,9 +309,9 @@ function KeywordContextTool({ uploadedFiles }) {
     if (files.length === 0) { setMessage({ kind: 'error', text: 'No files selected.' }); return; }
     let regexp;
     try {
-      let pattern = isRegex ? query : escapeRegExp(query);
-      if (wholeWord) pattern = `(?<!\\w)(?:${pattern})(?!\\w)`;
-      regexp = new RegExp(pattern, caseSensitive ? 'gm' : 'gim');
+      let pattern = useRegex ? query : escapeRegExp(query);
+      if (matchWhole) pattern = `(?<!\\w)(?:${pattern})(?!\\w)`;
+      regexp = new RegExp(pattern, matchCase ? 'gm' : 'gim');
     } catch (e) {
       setMessage({ kind: 'error', text: 'Invalid regex: ' + e.message });
       return;
@@ -423,15 +436,15 @@ function KeywordContextTool({ uploadedFiles }) {
               />
             </label>
             <label className="kwic-check">
-              <input type="checkbox" checked={isRegex} onChange={(e) => setIsRegex(e.target.checked)} />
+              <input type="checkbox" checked={isRegex} onChange={changeOption(setIsRegex, 'isRegex')} />
               Use regex
             </label>
             <label className="kwic-check">
-              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} />
+              <input type="checkbox" checked={caseSensitive} onChange={changeOption(setCaseSensitive, 'caseSensitive')} />
               Case sensitive
             </label>
             <label className="kwic-check">
-              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} />
+              <input type="checkbox" checked={wholeWord} onChange={changeOption(setWholeWord, 'wholeWord')} />
               Whole word
             </label>
             <button className="run-search" onClick={() => runSearch()} type="button">Search</button>
