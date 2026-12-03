@@ -27,15 +27,21 @@ const tools = [
 function Dashboard() {
   const navigate = useNavigate();
   return (
-    <section className="content-grid" aria-label="tools">
-      {tools.map((tool) => (
-        <article key={tool.name} className="card">
-          <h2>{tool.name}</h2>
-          <p>{tool.description}</p>
-          <button onClick={() => navigate(tool.route)}>Open</button>
-        </article>
-      ))}
-    </section>
+    <>
+      <header className="page-header">
+        <h1>Project Dashboard</h1>
+        <p>Pick a section to continue.</p>
+      </header>
+      <section className="content-grid" aria-label="tools">
+        {tools.map((tool) => (
+          <article key={tool.name} className="card">
+            <h2>{tool.name}</h2>
+            <p>{tool.description}</p>
+            <button onClick={() => navigate(tool.route)}>Open</button>
+          </article>
+        ))}
+      </section>
+    </>
   );
 }
 
@@ -2115,10 +2121,6 @@ function Workspace({ user, onUserChange, onSignOut }) {
         </div>
       )}
       <main className="main-content">
-        <header className="page-header">
-          <h1>Project Dashboard</h1>
-          <p>Pick a section to continue.</p>
-        </header>
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
