@@ -1,49 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { NavLink, Route, Routes, Navigate, useNavigate } from 'react-router-dom';
+import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { api, setSessionLostHandler } from './api';
 import { SignInScreen, ForcedPasswordChange, ChangePasswordForm } from './Auth';
 import AdminPanel from './AdminPanel';
 import './App.css';
-
-const tools = [
-  {
-    name: 'Keyword in Context',
-    route: '/keyword-context',
-    description: 'Search terms in documents, highlight matches, and show surrounding context.'
-  },
-  {
-    name: 'Annotate',
-    route: '/annotate',
-    description: 'Add, edit, and save annotations on text data for review and tagging.'
-  },
-  {
-    name: 'Data Visualization',
-    route: '/data-visualization',
-    description: 'Render charts or graphs from structured data sources.'
-  }
-];
-
-function Dashboard() {
-  const navigate = useNavigate();
-  return (
-    <>
-      <header className="page-header">
-        <h1>Project Dashboard</h1>
-        <p>Pick a section to continue.</p>
-      </header>
-      <section className="content-grid" aria-label="tools">
-        {tools.map((tool) => (
-          <article key={tool.name} className="card">
-            <h2>{tool.name}</h2>
-            <p>{tool.description}</p>
-            <button onClick={() => navigate(tool.route)}>Open</button>
-          </article>
-        ))}
-      </section>
-    </>
-  );
-}
 
 function ToolPage({ title, subtitle, children }) {
   return (
@@ -1031,7 +992,7 @@ function AnnotateTool({ uploadedFiles }) {
             >
               {sourceText
                 ? renderAnnotatedText()
-                : <span className="no-files">No documents yet. Upload files in Document Manager.</span>
+                : <span className="no-files">No document open. Choose one from the list to start annotating.</span>
               }
             </div>
             {hoverInfo && (
@@ -1590,8 +1551,10 @@ function formatSavedDate(createdAt) {
   return new Date(`${createdAt.replace(' ', 'T')}Z`).toLocaleDateString();
 }
 
+// readOnly: regular users see the same library as "Corpora", without upload/edit controls.
+// (The server rejects those writes from non-admins anyway; this only hides them.)
 function DocumentManager({
-  files, libraryStatus, saveFile, removeFiles,
+  files, libraryStatus, saveFile, removeFiles, readOnly = false,
   corpora, activeCorpusId, moveFiles, createCorpus, renameCorpus, deleteCorpus,
 }) {
   const [status, setStatus] = useState('');
@@ -1814,6 +1777,38 @@ function DocumentManager({
     script.onerror = () => setError('Failed to load the OneDrive picker script.');
     document.body.appendChild(script);
   };
+
+  if (readOnly) {
+    return (
+      <ToolPage title="Corpora" subtitle="The documents available to the analysis tools, grouped by corpus. Choose which corpus to work with from the picker in the sidebar.">
+        <div className="doc-manager-card doc-manager-saved">
+          <h3>Documents ({files.length})</h3>
+          {libraryStatus.loading && <p>Loading documents...</p>}
+          {libraryStatus.error && <div className="error">{libraryStatus.error}</div>}
+          {!libraryStatus.loading && !libraryStatus.error && files.length === 0 && <p>No documents have been added yet.</p>}
+          {sections.map(s => {
+            const inSection = files.filter(f => (f.corpus_id ?? null) === s.id);
+            if (inSection.length === 0) return null;
+            return (
+              <div key={s.id ?? 'none'}>
+                <h4 className="section-heading">
+                  {s.name} ({inSection.length}){s.id === activeCorpusId && ' · selected'}
+                </h4>
+                <ul className="saved-file-list">
+                  {inSection.map(file => (
+                    <li key={file.id}>
+                      <span className="file-name">{file.name}</span>
+                      <span className="saved-file-meta">{formatFileSize(file.size_bytes)} · {formatSavedDate(file.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </ToolPage>
+    );
+  }
 
   return (
     <ToolPage title="Document Manager" subtitle="Upload documents to save them for the keyword and annotation tools. Saved documents stay after a refresh.">
@@ -2091,8 +2086,7 @@ function Workspace({ user, onUserChange, onSignOut }) {
         </div>
 
         <nav>
-          <NavLink to="/dashboard" className={({ isActive }) => (isActive ? 'active' : '')}>Dashboard</NavLink>
-          {isAdmin && <NavLink to="/document-manager" className={({ isActive }) => (isActive ? 'active' : '')}>Document Manager</NavLink>}
+          <NavLink to="/corpora" className={({ isActive }) => (isActive ? 'active' : '')}>{isAdmin ? 'Document Manager' : 'Corpora'}</NavLink>
           <NavLink to="/keyword-context" className={({ isActive }) => (isActive ? 'active' : '')}>Keyword in Context</NavLink>
           <NavLink to="/annotate" className={({ isActive }) => (isActive ? 'active' : '')}>Annotate</NavLink>
           <NavLink to="/data-visualization" className={({ isActive }) => (isActive ? 'active' : '')}>Data Visualization</NavLink>
@@ -2122,15 +2116,17 @@ function Workspace({ user, onUserChange, onSignOut }) {
       )}
       <main className="main-content">
         <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/document-manager" element={isAdmin ? (
+          <Route path="/" element={<Navigate to="/corpora" replace />} />
+          <Route path="/corpora" element={
             <DocumentManager files={uploadedFiles} libraryStatus={libraryStatus} saveFile={saveFile}
-              removeFiles={removeFiles} moveFiles={moveFiles}
+              removeFiles={removeFiles} moveFiles={moveFiles} readOnly={!isAdmin}
               corpora={corpora} activeCorpusId={activeCorpusId}
               createCorpus={createCorpus} renameCorpus={renameCorpus} deleteCorpus={deleteCorpus} />
-          ) : <Navigate to="/dashboard" replace />} />
-          <Route path="/admin" element={isAdmin ? <AdminPanel currentUser={user} /> : <Navigate to="/dashboard" replace />} />
+          } />
+          {/* Old addresses, so existing bookmarks still work */}
+          <Route path="/dashboard" element={<Navigate to="/corpora" replace />} />
+          <Route path="/document-manager" element={<Navigate to="/corpora" replace />} />
+          <Route path="/admin" element={isAdmin ? <AdminPanel currentUser={user} /> : <Navigate to="/corpora" replace />} />
           <Route path="/keyword-context" element={<KeywordContextTool uploadedFiles={scopedFiles} />} />
           <Route path="/annotate" element={<AnnotateTool uploadedFiles={scopedFiles} />} />
           <Route path="/data-visualization" element={<DataVisualizationTool uploadedFiles={scopedFiles} />} />
