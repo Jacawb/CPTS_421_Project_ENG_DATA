@@ -1911,44 +1911,47 @@ function DocumentManager({
 
   return (
     <ToolPage title="Document Manager" subtitle="Upload documents to save them for the keyword and annotation tools. Saved documents stay after a refresh.">
-      <div className="doc-manager-card upload-destination">
-        <h3>Add files to</h3>
-        <div className="annotate-input-row">
-          <select
-            value={uploadTarget}
-            onChange={e => setUploadTarget(e.target.value)}
-            disabled={loading}
-            aria-label="Corpus to add uploaded files to"
-          >
-            <option value="new">+ Create new corpus…</option>
-            {corpora.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-            <option value="">Unassigned</option>
-          </select>
-          {uploadTarget === 'new' && (
-            <input
-              value={uploadCorpusName}
-              onChange={e => setUploadCorpusName(e.target.value)}
-              placeholder="New corpus name"
-              disabled={loading}
-              aria-label="New corpus name"
-            />
-          )}
-        </div>
-        {uploadBlocked && <p className="saved-file-meta">Enter a name for the new corpus to enable uploading.</p>}
-      </div>
-
-      <div className="doc-manager-grid">
-        <div className="doc-manager-card" onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
+      <div
+        className="doc-manager-grid"
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '1rem', width: '100%', alignItems: 'stretch' }}
+      >
+        <div className="doc-manager-card" style={{ width: '100%', boxSizing: 'border-box' }} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <h3>Local files</h3>
           <p>Upload one or more plain text documents from your computer.</p>
+          <label className="upload-destination-label">
+            Add files to
+            <div className="annotate-input-row">
+              <select
+                value={uploadTarget}
+                onChange={e => setUploadTarget(e.target.value)}
+                disabled={loading}
+                aria-label="Corpus to add uploaded files to"
+              >
+                <option value="new">+ Create new corpus…</option>
+                {corpora.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                <option value="">Unassigned</option>
+              </select>
+              {uploadTarget === 'new' && (
+                <input
+                  value={uploadCorpusName}
+                  onChange={e => setUploadCorpusName(e.target.value)}
+                  placeholder="New corpus name"
+                  disabled={loading}
+                  aria-label="New corpus name"
+                />
+              )}
+            </div>
+          </label>
+          {uploadBlocked && <p className="saved-file-meta">Enter a name for the new corpus to enable uploading.</p>}
           <input type="file" accept=".txt,text/plain" onChange={onSelectFile} multiple disabled={loading || uploadBlocked} />
         </div>
-        <div className="doc-manager-card">
+        <div className="doc-manager-card" style={{ width: '100%', boxSizing: 'border-box' }}>
           <h3>OneDrive</h3>
           <p>Choose a text file from OneDrive for searching and review.</p>
-          <button type="button" className="run-search" onClick={openOneDrivePicker} disabled={loading}>
-            {loading ? 'Loading...' : 'Select from OneDrive'}
+          <button type="button" className="run-search" onClick={openOneDrivePicker} disabled>
+            Select from OneDrive
           </button>
+          <p className="saved-file-meta">OneDrive upload is currently nonfunctional.</p>
         </div>
       </div>
 
