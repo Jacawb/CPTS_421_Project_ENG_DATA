@@ -29,9 +29,10 @@ The intended workflow: **raw papers → De-identifier → anonymized `.txt` file
 - **De-identifier:** [Python 3.9+](https://www.python.org/downloads/) with `pip`
 - **Website:** [Node.js 18+](https://nodejs.org/) (includes `npm`)
 
-> **Just want the De-identifier?** Prebuilt versions are available, so you don't need Python:
-> - [Windows version](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/releases/tag/windowsversion)
-> - [Mac version](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/releases/tag/macversion)
+> **Just want the De-identifier?** Prebuilt versions are available, so you don't need Python.
+> Download them from the [latest release](https://github.com/Jacawb/CPTS_421_Project_ENG_DATA/releases/latest):
+> - **Windows:** `FERPA_Redactor.exe`
+> - **Mac:** `FERPA_Redactor_Mac.dmg`
 
 ### Add-ons
 
@@ -57,7 +58,7 @@ The intended workflow: **raw papers → De-identifier → anonymized `.txt` file
 
 **Clone the repo**
 ```bash
-git clone https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA.git
+git clone https://github.com/Jacawb/CPTS_421_Project_ENG_DATA.git
 cd CPTS_421_Project_ENG_DATA
 ```
 
@@ -140,7 +141,7 @@ The static site is written to `Code/Website/React_website/dist/`. You can previe
   - [Sprint 5](Sprints/Sprint_5/Sprint5_Report/Sprint5_Report.md)
 - **Releases / downloads:** [Deployment/Releases.md](Deployment/Releases.md)
 - **Meeting minutes, slides and videos:** in each `Sprints/Sprint_N/` folder
-- **Issue tracker:** https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues
+- **Issue tracker:** https://github.com/Jacawb/CPTS_421_Project_ENG_DATA/issues
 
 ---
 
