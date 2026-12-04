@@ -123,7 +123,7 @@ function FileSidebar({ uploadedFiles, selectedFileIds, onChange, single = false 
                     aria-pressed={selectedFileIds.includes(file.id)}
                     onClick={() => onChange([file.id])}
                   >
-                    <span className="file-name">{file.name}</span>
+                    <span className="file-name" title={file.name}>{file.name}</span>
                   </button>
                 ) : (
                   <label className="file-item">
@@ -132,7 +132,7 @@ function FileSidebar({ uploadedFiles, selectedFileIds, onChange, single = false 
                       checked={selectedFileIds.includes(file.id)}
                       onChange={() => toggle(file.id)}
                     />
-                    <span className="file-name">{file.name}</span>
+                    <span className="file-name" title={file.name}>{file.name}</span>
                   </label>
                 )}
               </li>
@@ -1551,6 +1551,35 @@ function formatSavedDate(createdAt) {
   return new Date(`${createdAt.replace(' ', 'T')}Z`).toLocaleDateString();
 }
 
+// Right-hand reading pane for the Corpora / Document Manager page.
+function DocumentPreview({ file, corpusName, selectedCount = 0 }) {
+  const words = useMemo(() => {
+    const t = file?.content?.trim();
+    return t ? t.split(/\s+/).length : 0;
+  }, [file]);
+
+  if (!file) {
+    return (
+      <aside className="doc-preview doc-preview-empty" aria-label="Document preview">
+        <p>{selectedCount > 1 ? `${selectedCount} documents selected. Select just one to read it.` : 'Select a document to read it.'}</p>
+      </aside>
+    );
+  }
+  return (
+    <aside className="doc-preview" aria-label={`Preview of ${file.name}`}>
+      <header className="doc-preview-header">
+        <h3>{file.name}</h3>
+        <p className="saved-file-meta">
+          {corpusName} · {words.toLocaleString()} word{words !== 1 ? 's' : ''} · {formatFileSize(file.size_bytes)}
+        </p>
+      </header>
+      <div className="doc-preview-text">
+        {file.content ? file.content : <span className="no-files">This document is empty.</span>}
+      </div>
+    </aside>
+  );
+}
+
 // readOnly: regular users see the same library as "Corpora", without upload/edit controls.
 // (The server rejects those writes from non-admins anyway; this only hides them.)
 function DocumentManager({
@@ -1563,6 +1592,7 @@ function DocumentManager({
   const [busy, setBusy] = useState(false);
   const [newCorpus, setNewCorpus] = useState('');
   const [selected, setSelected] = useState(() => new Set());
+  const [previewId, setPreviewId] = useState(null);   // read-only view: the file being read
   const anchorRef = useRef(null);          // last clicked id, for shift-range
   const selectAllRef = useRef(null);
 
@@ -1778,37 +1808,62 @@ function DocumentManager({
     document.body.appendChild(script);
   };
 
+  const corpusNameOf = (file) =>
+    corpora.find(c => c.id === (file?.corpus_id ?? null))?.name ?? 'Unassigned';
+
   if (readOnly) {
+    const previewFile = files.find(f => f.id === previewId) ?? null;
     return (
-      <ToolPage title="Corpora" subtitle="The documents available to the analysis tools, grouped by corpus. Choose which corpus to work with from the picker in the sidebar.">
+      <ToolPage title="Corpora" subtitle="The documents available to the analysis tools, grouped by corpus. Click a document to read it. Choose which corpus to work with from the picker in the sidebar.">
         <div className="doc-manager-card doc-manager-saved">
           <h3>Documents ({files.length})</h3>
           {libraryStatus.loading && <p>Loading documents...</p>}
           {libraryStatus.error && <div className="error">{libraryStatus.error}</div>}
           {!libraryStatus.loading && !libraryStatus.error && files.length === 0 && <p>No documents have been added yet.</p>}
-          {sections.map(s => {
-            const inSection = files.filter(f => (f.corpus_id ?? null) === s.id);
-            if (inSection.length === 0) return null;
-            return (
-              <div key={s.id ?? 'none'}>
-                <h4 className="section-heading">
-                  {s.name} ({inSection.length}){s.id === activeCorpusId && ' · selected'}
-                </h4>
-                <ul className="saved-file-list">
-                  {inSection.map(file => (
-                    <li key={file.id}>
-                      <span className="file-name">{file.name}</span>
-                      <span className="saved-file-meta">{formatFileSize(file.size_bytes)} · {formatSavedDate(file.created_at)}</span>
-                    </li>
-                  ))}
-                </ul>
+          {files.length > 0 && (
+            <div className="library-split">
+              <div className="library-list">
+                {sections.map(s => {
+                  const inSection = files.filter(f => (f.corpus_id ?? null) === s.id);
+                  if (inSection.length === 0) return null;
+                  return (
+                    <div key={s.id ?? 'none'}>
+                      <h4 className="section-heading">
+                        {s.name} ({inSection.length}){s.id === activeCorpusId && ' · selected'}
+                      </h4>
+                      <ul className="saved-file-list">
+                        {inSection.map(file => {
+                          const isOpen = file.id === previewId;
+                          return (
+                            <li
+                              key={file.id}
+                              className={`selectable-row${isOpen ? ' selected' : ''}`}
+                              role="button" tabIndex={0} aria-pressed={isOpen}
+                              onClick={() => setPreviewId(file.id)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPreviewId(file.id); }
+                              }}
+                            >
+                              <span className="file-name" title={file.name}>{file.name}</span>
+                              <span className="saved-file-meta">{formatFileSize(file.size_bytes)} · {formatSavedDate(file.created_at)}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+              <DocumentPreview file={previewFile} corpusName={corpusNameOf(previewFile)} />
+            </div>
+          )}
         </div>
       </ToolPage>
     );
   }
+
+  // Admin view: preview whichever file is selected, when exactly one is.
+  const adminPreview = selected.size === 1 ? files.find(f => selected.has(f.id)) ?? null : null;
 
   return (
     <ToolPage title="Document Manager" subtitle="Upload documents to save them for the keyword and annotation tools. Saved documents stay after a refresh.">
@@ -1882,6 +1937,8 @@ function DocumentManager({
         {libraryStatus.error && <div className="error">{libraryStatus.error}</div>}
         {!libraryStatus.loading && !libraryStatus.error && files.length === 0 && <p>No documents saved yet.</p>}
 
+        <div className={files.length > 0 ? 'library-split' : undefined}>
+        <div className="library-list">
         {files.length > 0 && (
           <div className="bulk-bar" role="toolbar" aria-label="Bulk actions">
             <label className="bulk-select-all">
@@ -1940,7 +1997,7 @@ function DocumentManager({
                         onClick={(e) => handleRowClick(e, file)}
                       >
                         <input type="checkbox" checked={isSel} onChange={() => {}} aria-label={`Select ${file.name}`} />
-                        <span className="file-name">{file.name}</span>
+                        <span className="file-name" title={file.name}>{file.name}</span>
                         <span className="saved-file-meta">{formatFileSize(file.size_bytes)} · {formatSavedDate(file.created_at)}</span>
                       </li>
                     );
@@ -1949,6 +2006,11 @@ function DocumentManager({
               </div>
             );
           })}
+        </div>
+        </div>
+        {files.length > 0 && (
+          <DocumentPreview file={adminPreview} corpusName={corpusNameOf(adminPreview)} selectedCount={selected.size} />
+        )}
         </div>
       </div>
     </ToolPage>

@@ -849,6 +849,71 @@
   margin-top: 0;
 }
 
+/* Corpora / Document Manager: file list on the left, reading pane on the right */
+.library-split {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 2fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.library-list {
+  min-width: 0;
+}
+
+.doc-preview {
+  position: sticky;            /* stays in view while the list scrolls */
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #ecdcdf;
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+.doc-preview-header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #ecdcdf;
+  background: #fbf6f7;
+}
+
+.doc-preview-header h3 {
+  margin: 0 0 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview-header .saved-file-meta {
+  margin: 0;
+  white-space: normal;
+}
+
+.doc-preview-text {
+  flex: 1;
+  overflow: auto;              /* long documents scroll inside the pane */
+  padding: 1rem;
+  white-space: pre-wrap;       /* keep the file's own line breaks */
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+
+.doc-preview-empty {
+  justify-content: center;
+  align-items: center;
+  min-height: 12rem;
+  color: #5e6a71;
+  text-align: center;
+  padding: 1rem;
+}
+
+@media (max-width: 900px) {
+  .library-split { grid-template-columns: 1fr; }
+  .doc-preview { position: static; max-height: 70vh; }
+}
+
 .status-message {
   color: #1a7a3c;
   font-size: 0.9rem;
