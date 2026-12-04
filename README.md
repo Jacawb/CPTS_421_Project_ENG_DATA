@@ -29,9 +29,10 @@ The intended workflow: **raw papers → De-identifier → anonymized `.txt` file
 - **De-identifier:** [Python 3.9+](https://www.python.org/downloads/) with `pip`
 - **Website:** [Node.js 18+](https://nodejs.org/) (includes `npm`)
 
-> **Just want the De-identifier?** Prebuilt versions are available, so you don't need Python:
-> - [Windows version](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/releases/tag/windowsversion)
-> - [Mac version](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/releases/tag/macversion)
+> **Just want the De-identifier?** Prebuilt versions are available, so you don't need Python.
+> Download them from the [latest release](https://github.com/Jacawb/CPTS_421_Project_ENG_DATA/releases/latest):
+> - **Windows:** `FERPA_Redactor.exe`
+> - **Mac:** `FERPA_Redactor_Mac.dmg`
 
 ### Add-ons
 
@@ -57,7 +58,7 @@ The intended workflow: **raw papers → De-identifier → anonymized `.txt` file
 
 **Clone the repo**
 ```bash
-git clone https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA.git
+git clone https://github.com/Jacawb/CPTS_421_Project_ENG_DATA.git
 cd CPTS_421_Project_ENG_DATA
 ```
 
@@ -113,9 +114,8 @@ The static site is written to `Code/Website/React_website/dist/`. You can previe
 - **Scanned PDFs are not supported.** There is no OCR, so a PDF made of images produces empty output.
 - **Fuzzy matching can over-redact.** With a threshold of 80 in `fuzzy_replace`, names that are also common words (e.g., "Mark", "Grant", "Will") or are close to them will redact ordinary words too.
 - **OneDrive import is not configured.** `DocumentManager` in `App.jsx` still has the placeholder `clientId: '<YOUR_ONEDRIVE_APP_CLIENT_ID>'`.
-- **Website data is in memory only.** Uploaded files and annotations are lost when the page is refreshed, and annotations can't be exported yet. Annotations also reset when the file selection changes.
+- **Annotations can't be exported yet.** Uploaded files and annotations are saved in the database, but the only export is the Keyword in Context CSV. There is no way to download annotations.
 - **Some charts are placeholders.** In `DataVisualizationTool`, the bar chart shows one bar (the total match count), and the line chart plots generated values (`count: i + 1`), not real data.
-- **Website hosting is not decided** ([issue #14](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/14)). GitHub Pages is being considered, pending client approval.
 - **Old prototype files remain.** `Code/De_identifier.py` (an early PyQt5 prototype), `Code/TestApp/original_app.py`, `backup*.txt` and `Code/Website/Example_html/` are out of date and are not part of the current app.
 
 ---
@@ -138,9 +138,10 @@ The static site is written to `Code/Website/React_website/dist/`. You can previe
   - [Sprint 3](Sprints/Sprint_3/Sprint3_Report/Sprint3_Report.md)
   - [Sprint 4](Sprints/Sprint_4/Sprint4_Report/Sprint4_Report.md)
   - [Sprint 5](Sprints/Sprint_5/Sprint5_Report/Sprint5_Report.md)
+- **Live website:** https://cpts-421-project-eng-data.pages.dev (hosted on Cloudflare Pages; deploys automatically from `main`)
 - **Releases / downloads:** [Deployment/Releases.md](Deployment/Releases.md)
 - **Meeting minutes, slides and videos:** in each `Sprints/Sprint_N/` folder
-- **Issue tracker:** https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues
+- **Issue tracker:** https://github.com/Jacawb/CPTS_421_Project_ENG_DATA/issues
 
 ---
 
