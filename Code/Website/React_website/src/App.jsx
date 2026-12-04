@@ -1273,6 +1273,7 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
     const sourceText = combineSelectedFiles(uploadedFiles, fileIds);
     try {
       const flags = caseSensitive ? 'g' : 'gi';
+      const fileSpans = getFileSpans(uploadedFiles, fileIds);
       const found = activeQueries.flatMap(searchQuery => {
         const pattern = isRegex ? searchQuery : escapeRegExp(searchQuery);
         const regexp = new RegExp(pattern, flags);
@@ -1288,7 +1289,10 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
           if (match[0].length === 0) regexp.lastIndex += 1;
         }
         return matches;
-      }).sort((a, b) => a.start - b.start);
+      }).map(result => ({
+        ...result,
+        fileId: fileSpans.find(span => result.start >= span.start && result.end <= span.end)?.fileId ?? null,
+      })).sort((a, b) => a.start - b.start);
       setResults(found);
       if (found.length === 0) setError('No matches found.');
     } catch (e) {
@@ -1417,6 +1421,7 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
             queries: multipleQueries ? queries : [query],
             isRegex,
             caseSensitive,
+            selectedFiles: (uploadedFiles || []).filter(file => selectedFileIds.includes(file.id)),
             results,
             setResults,
             setError
@@ -1430,7 +1435,7 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
 function DataVisualizationTool({ uploadedFiles }) {
   const [chartType, setChartType] = useState('bar');
 
-  const renderVisualization = (chartType, results, queries, sourceText) => {
+  const renderVisualization = (chartType, results, queries, sourceText, selectedFiles) => {
     if (!results || results.length === 0) {
       return (
         <div style={{ padding: '2rem', textAlign: 'center', color: '#666' }}>
@@ -1468,13 +1473,13 @@ function DataVisualizationTool({ uploadedFiles }) {
       const series = lineQueries.map((searchQuery, index) => ({
         searchQuery,
         dataKey: `query${index}`,
-        matches: results.filter(result => result.query === searchQuery),
       }));
-      const occurrenceCount = Math.max(...series.map(item => item.matches.length));
-      const lineData = Array.from({ length: occurrenceCount }, (_, index) => {
-        const point = { occurrence: index + 1 };
-        series.forEach(({ dataKey, matches }) => {
-          if (matches[index]) point[dataKey] = matches[index].start;
+      const lineData = selectedFiles.map(file => {
+        const point = { name: file.name };
+        series.forEach(({ searchQuery, dataKey }) => {
+          point[dataKey] = results.filter(
+            result => result.fileId === file.id && result.query === searchQuery
+          ).length;
         });
         return point;
       });
@@ -1484,8 +1489,14 @@ function DataVisualizationTool({ uploadedFiles }) {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={lineData}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="occurrence" />
-              <YAxis tickFormatter={value => value.toLocaleString()} />
+              <XAxis
+                dataKey="name"
+                label={{ value: 'File', position: 'insideBottom', offset: -5 }}
+              />
+              <YAxis
+                tickFormatter={value => value.toLocaleString()}
+                label={{ value: 'Occurrences', angle: -90, position: 'insideLeft' }}
+              />
               <Tooltip />
               {series.map(({ searchQuery, dataKey }, index) => (
                 <Line
@@ -1581,7 +1592,7 @@ function DataVisualizationTool({ uploadedFiles }) {
       subtitle="Search text and render a chart or table based on your results."
       uploadedFiles={uploadedFiles}
       multipleQueries
-      extraRender={({ results, queries, sourceText }) => (
+      extraRender={({ results, queries, sourceText, selectedFiles }) => (
         <div>
           <h3>Visualization Options</h3>
           <label>
@@ -1595,7 +1606,7 @@ function DataVisualizationTool({ uploadedFiles }) {
           </label>
           <p style={{ marginTop: '0.6rem' }}>Total matches: <strong>{results.length}</strong></p>
           <div style={{ marginTop: '1.2rem', padding: '1rem', border: '1px solid #ecdcdf', borderRadius: '8px', background: '#fbf6f7' }}>
-            {renderVisualization(chartType, results, queries, sourceText)}
+            {renderVisualization(chartType, results, queries, sourceText, selectedFiles)}
           </div>
         </div>
       )}
