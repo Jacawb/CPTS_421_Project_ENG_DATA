@@ -19,11 +19,12 @@ Here are links to the issues that we completed in this sprint:
  * [Login](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/16)
  * [Website UI Update](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/18)
  * [De-Identifier UI update](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/19)
+ * [Data Visualizaiton](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/17)
 
 ## Incomplete Issues/User Stories
 
-* [Data Visualizaiton](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/17)
-Will update final features to data visualizations in the next few days
+* [OneDrive](https://github.com/jjmoosman/CPTS_421_Project_ENG_DATA/issues/20)
+Could not properly look into this option and solve issues with adding OneDrive support
 
 ## Code Files for Review
 Please review the following code files, which were actively developed during this sprint, for quality:
