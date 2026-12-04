@@ -1240,6 +1240,7 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
   const [selectedFileIds, setSelectedFileIds] = useState([]);
   const [query, setQuery] = useState('');
   const [queries, setQueries] = useState([]);
+  const [hiddenResultQueries, setHiddenResultQueries] = useState([]);
   const [isRegex, setIsRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [results, setResults] = useState([]);
@@ -1270,29 +1271,42 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
     const activeQueries = searchQueries.map(item => item.trim()).filter(Boolean);
     if (activeQueries.length === 0) { setResults([]); return; }
     setHasSearched(true);
-    const sourceText = combineSelectedFiles(uploadedFiles, fileIds);
     try {
       const flags = caseSensitive ? 'g' : 'gi';
-      const fileSpans = getFileSpans(uploadedFiles, fileIds);
-      const found = activeQueries.flatMap(searchQuery => {
-        const pattern = isRegex ? searchQuery : escapeRegExp(searchQuery);
-        const regexp = new RegExp(pattern, flags);
-        const matches = [];
-        let match;
-        while ((match = regexp.exec(sourceText)) !== null) {
-          const start = match.index;
-          const end = start + match[0].length;
-          const contextStart = Math.max(0, start - 40);
-          const contextEnd = Math.min(sourceText.length, end + 40);
-          const context = sourceText.slice(contextStart, contextEnd);
-          matches.push({ query: searchQuery, start, end, matchText: match[0], context, contextStart, contextEnd });
-          if (match[0].length === 0) regexp.lastIndex += 1;
-        }
-        return matches;
-      }).map(result => ({
-        ...result,
-        fileId: fileSpans.find(span => result.start >= span.start && result.end <= span.end)?.fileId ?? null,
-      })).sort((a, b) => a.start - b.start);
+      const selectedFiles = (uploadedFiles || []).filter(file => fileIds.includes(file.id));
+      const found = activeQueries.flatMap(searchQuery =>
+        selectedFiles.flatMap(file => {
+          const pattern = isRegex ? searchQuery : escapeRegExp(searchQuery);
+          const regexp = new RegExp(pattern, flags);
+          const fileText = file.content || '';
+          const matches = [];
+          let match;
+          while ((match = regexp.exec(fileText)) !== null) {
+            const start = match.index;
+            const end = start + match[0].length;
+            const contextStart = Math.max(0, start - 40);
+            const contextEnd = Math.min(fileText.length, end + 40);
+            const context = fileText.slice(contextStart, contextEnd);
+            matches.push({
+              query: searchQuery,
+              fileId: file.id,
+              fileName: file.name,
+              start,
+              end,
+              matchText: match[0],
+              context,
+              contextStart,
+              contextEnd,
+            });
+            if (match[0].length === 0) regexp.lastIndex += 1;
+          }
+          return matches;
+        })
+      ).sort((a, b) => {
+        const fileCompare = (uploadedFiles || []).findIndex(file => file.id === a.fileId)
+          - (uploadedFiles || []).findIndex(file => file.id === b.fileId);
+        return fileCompare || a.start - b.start;
+      });
       setResults(found);
       if (found.length === 0) setError('No matches found.');
     } catch (e) {
@@ -1329,6 +1343,7 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
   const removeQuery = (searchQuery) => {
     const nextQueries = queries.filter(item => item !== searchQuery);
     setQueries(nextQueries);
+    setHiddenResultQueries(hidden => hidden.filter(item => item !== searchQuery));
     if (nextQueries.length > 0) {
       runSearch(selectedFileIds, nextQueries);
     } else {
@@ -1337,6 +1352,8 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
       setHasSearched(false);
     }
   };
+
+  const visibleResults = results.filter(result => !hiddenResultQueries.includes(result.query));
 
   return (
     <ToolPage title={title} subtitle={subtitle}>
@@ -1387,11 +1404,34 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
             </div>
           )}
 
+          {multipleQueries && queries.length > 0 && (
+            <fieldset className="result-query-filters">
+              <legend>Show results for</legend>
+              {queries.map(searchQuery => (
+                <label key={searchQuery} className="result-query-filter">
+                  <input
+                    type="checkbox"
+                    checked={!hiddenResultQueries.includes(searchQuery)}
+                    onChange={() => setHiddenResultQueries(hidden =>
+                      hidden.includes(searchQuery)
+                        ? hidden.filter(item => item !== searchQuery)
+                        : [...hidden, searchQuery]
+                    )}
+                  />
+                  <span>{searchQuery}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+
           <div className="search-results">
-            <h3>Results ({results.length})</h3>
+            <h3>
+              Results ({visibleResults.length}
+              {visibleResults.length !== results.length ? ` of ${results.length}` : ''})
+            </h3>
             {error && <div className="error">{error}</div>}
             <ul>
-              {results.map((item, idx) => {
+              {visibleResults.map((item, idx) => {
                 const label = item.matchText || '';
                 const re = new RegExp(escapeRegExp(label), caseSensitive ? 'g' : 'gi');
                 const parts = item.context.split(re);
@@ -1413,6 +1453,9 @@ function SearchTool({ title, subtitle, extraRender, uploadedFiles, multipleQueri
                 );
               })}
             </ul>
+            {results.length > 0 && visibleResults.length === 0 && (
+              <p>No results match the selected queries.</p>
+            )}
           </div>
 
           {extraRender && extraRender({

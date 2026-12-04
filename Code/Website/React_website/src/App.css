@@ -259,6 +259,34 @@
   line-height: 1;
 }
 
+.result-query-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #e8e2e3;
+  border-radius: 0.45rem;
+}
+
+.result-query-filters legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.search-panel .result-query-filter {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.search-panel .result-query-filter input {
+  flex: 0 0 auto;
+}
+
 .search-results {
   border-top: 1px solid #e8e2e3;
   padding-top: 0.8rem;
