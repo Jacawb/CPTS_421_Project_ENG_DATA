@@ -1596,7 +1596,17 @@ function DocumentManager({
   const anchorRef = useRef(null);          // last clicked id, for shift-range
   const selectAllRef = useRef(null);
 
-  const activeName = corpora.find(c => c.id === activeCorpusId)?.name ?? 'Unassigned';
+  // Where new uploads go: 'new' = create a new corpus (named below), '' = Unassigned, otherwise a corpus id.
+  const [uploadTarget, setUploadTarget] = useState('new');
+  const [uploadCorpusName, setUploadCorpusName] = useState('');
+  const uploadBlocked = uploadTarget === 'new' && !uploadCorpusName.trim();
+
+  // If the chosen corpus is deleted, fall back to "create new".
+  useEffect(() => {
+    if (uploadTarget !== 'new' && uploadTarget !== '' && !corpora.some(c => String(c.id) === uploadTarget)) {
+      setUploadTarget('new');
+    }
+  }, [corpora, uploadTarget]);
 
   // Saved-file list is grouped: one section per corpus, then Unassigned.
   const sections = [
@@ -1725,9 +1735,29 @@ function DocumentManager({
     } finally { setBusy(false); }
   };
 
-  // --- uploads (unchanged) -------------------------------------------------
+  // --- uploads -------------------------------------------------------------
+  // Works out which corpus new files go into, creating it first if "Create new corpus" is chosen.
+  // After creating, the dropdown switches to the new corpus so the next upload doesn't try to create it again.
+  const resolveUploadCorpus = async () => {
+    if (uploadTarget === '') return { id: null, name: 'Unassigned' };
+    if (uploadTarget !== 'new') {
+      const c = corpora.find(x => String(x.id) === uploadTarget);
+      return { id: c.id, name: c.name };
+    }
+    const name = uploadCorpusName.trim();
+    // Typing the name of an existing corpus just uses it, instead of failing with a duplicate-name error.
+    const c = corpora.find(x => x.name.toLowerCase() === name.toLowerCase()) ?? await createCorpus(name);
+    setUploadTarget(String(c.id));
+    setUploadCorpusName('');
+    return { id: c.id, name: c.name };
+  };
+
   const loadFiles = async (selectedFiles) => {
     if (!selectedFiles || selectedFiles.length === 0) return;
+    if (uploadBlocked) {
+      setError('Enter a name for the new corpus first, or choose an existing corpus.');
+      return;
+    }
     const validFiles = Array.from(selectedFiles).filter(file =>
       file.type.includes('text') || file.name.endsWith('.txt')
     );
@@ -1736,17 +1766,25 @@ function DocumentManager({
       return;
     }
     setLoading(true);
-    setStatus(`Saving ${validFiles.length} file(s)...`);
+    let target;
+    try {
+      target = await resolveUploadCorpus();
+    } catch (err) {
+      setError(`Could not create corpus: ${err.message}`);
+      setLoading(false);
+      return;
+    }
+    setStatus(`Saving ${validFiles.length} file(s) to ${target.name}...`);
     const failures = [];
     for (const file of validFiles) {
       try {
-        await saveFile(file.name, await readFileAsText(file));
+        await saveFile(file.name, await readFileAsText(file), target.id);
       } catch (err) {
         failures.push(`${file.name} (${err.message})`);
       }
     }
     const savedCount = validFiles.length - failures.length;
-    setStatus(savedCount > 0 ? `Saved ${savedCount} file(s)` : '');
+    setStatus(savedCount > 0 ? `Saved ${savedCount} file(s) to ${target.name}` : '');
     setError(failures.length > 0 ? `Could not save: ${failures.join('; ')}` : '');
     setLoading(false);
   };
@@ -1759,8 +1797,9 @@ function DocumentManager({
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Fetch failed with ${response.status}`);
       const text = await response.text();
-      await saveFile(name, text);
-      setStatus(`Saved OneDrive file: ${name}`);
+      const target = await resolveUploadCorpus();
+      await saveFile(name, text, target.id);
+      setStatus(`Saved OneDrive file: ${name} to ${target.name}`);
     } catch (err) {
       setError(`Unable to load file from OneDrive: ${err.message}`);
     } finally {
@@ -1769,8 +1808,9 @@ function DocumentManager({
   };
 
   const onSelectFile = (event) => {
+    const input = event.target;
     setError(''); setStatus('');
-    loadFiles(event.target.files);
+    loadFiles(input.files).finally(() => { input.value = ''; });
   };
 
   const onDrop = (event) => {
@@ -1781,6 +1821,10 @@ function DocumentManager({
 
   const openOneDrivePicker = () => {
     setError('');
+    if (uploadBlocked) {
+      setError('Enter a name for the new corpus first, or choose an existing corpus.');
+      return;
+    }
     const initPicker = () => {
       if (!window.OneDrive?.open) { setError('OneDrive picker is not available.'); return; }
       window.OneDrive.open({
@@ -1867,12 +1911,37 @@ function DocumentManager({
 
   return (
     <ToolPage title="Document Manager" subtitle="Upload documents to save them for the keyword and annotation tools. Saved documents stay after a refresh.">
+      <div className="doc-manager-card upload-destination">
+        <h3>Add files to</h3>
+        <div className="annotate-input-row">
+          <select
+            value={uploadTarget}
+            onChange={e => setUploadTarget(e.target.value)}
+            disabled={loading}
+            aria-label="Corpus to add uploaded files to"
+          >
+            <option value="new">+ Create new corpus…</option>
+            {corpora.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+            <option value="">Unassigned</option>
+          </select>
+          {uploadTarget === 'new' && (
+            <input
+              value={uploadCorpusName}
+              onChange={e => setUploadCorpusName(e.target.value)}
+              placeholder="New corpus name"
+              disabled={loading}
+              aria-label="New corpus name"
+            />
+          )}
+        </div>
+        {uploadBlocked && <p className="saved-file-meta">Enter a name for the new corpus to enable uploading.</p>}
+      </div>
+
       <div className="doc-manager-grid">
         <div className="doc-manager-card" onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <h3>Local files</h3>
           <p>Upload one or more plain text documents from your computer.</p>
-          <p>Files will be added to: <strong>{activeName}</strong></p>
-          <input type="file" accept=".txt,text/plain" onChange={onSelectFile} multiple disabled={loading} />
+          <input type="file" accept=".txt,text/plain" onChange={onSelectFile} multiple disabled={loading || uploadBlocked} />
         </div>
         <div className="doc-manager-card">
           <h3>OneDrive</h3>
@@ -2087,9 +2156,9 @@ function Workspace({ user, onUserChange, onSignOut }) {
     [uploadedFiles, activeCorpusId]
   );
 
-  // New uploads go into whichever corpus is active
-  const saveFile = async (name, content) => {
-    const saved = await api.uploadFile(name, content, activeCorpusId);
+  // New uploads go into the corpus chosen in Document Manager (falls back to the active corpus)
+  const saveFile = async (name, content, corpusId = activeCorpusId) => {
+    const saved = await api.uploadFile(name, content, corpusId);
     setUploadedFiles(prev => [{ ...saved, content }, ...prev]);
   };
 
@@ -2116,6 +2185,7 @@ function Workspace({ user, onUserChange, onSignOut }) {
     const c = await api.createCorpus(name);
     setCorpora(prev => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
     changeCorpus(c.id);
+    return c;
   };
 
   const renameCorpus = async (id, name) => {
