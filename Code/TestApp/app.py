@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QPushButton, QVBoxLayout
                              QHBoxLayout, QGridLayout, QWidget, QTextEdit,
                              QLineEdit, QFileDialog, QLabel, QProgressBar,
                              QMessageBox, QFrame, QListWidget, QTabWidget)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPalette
 from docx import Document
 import fitz  # PyMuPDF
 
@@ -46,9 +48,11 @@ class RedactorApp(QMainWindow):
             QLabel#muted { color: #52677e; font-size: 10.5pt; }
             QLabel#sectionTitle { color: #173b63; font-size: 12pt; font-weight: 600; }
             QLabel#fieldLabel { color: #344b63; font-size: 11pt; font-weight: 600; }
+            QLabel { color: #172b4d; }
             QTextEdit, QLineEdit, QListWidget {
-                background: #ffffff; border: 1px solid #c8d0d9; border-radius: 4px;
-                padding: 7px; font-size: 12pt; selection-background-color: #dceaf6;
+                background: #ffffff; color: #172b4d; border: 1px solid #c8d0d9; border-radius: 4px;
+                padding: 7px; font-size: 12pt; selection-background-color: #dceaf6; selection-color: #102a43;
+                placeholder-text-color: #7a8a9a;
             }
             QTextEdit:focus, QLineEdit:focus, QListWidget:focus { border: 1px solid #5181ad; }
             QPushButton { background: #ffffff; color: #24415f; border: 1px solid #b9c5d1; border-radius: 4px; padding: 8px 12px; font-size: 11pt; }
@@ -689,8 +693,33 @@ class RedactorApp(QMainWindow):
         if found:
             raise RuntimeError(f"Verification failed. Unredacted terms found in text output: {', '.join(sorted(set(found)))}")
 
+def use_light_theme(app):
+    """Keep the app light even when Windows/macOS is in dark mode.
+
+    The stylesheet paints light backgrounds, so any text color left to the system would
+    turn white in dark mode and vanish (white on white). Pin Qt's colors to a light set.
+    """
+    hints = app.styleHints()
+    if hasattr(hints, "setColorScheme"):  # Qt 6.8+
+        hints.setColorScheme(Qt.ColorScheme.Light)
+
+    palette = app.palette()   # fallback for older Qt, and covers dialogs and placeholders
+    R = QPalette.ColorRole
+    for role, color in (
+        (R.Window, "#f7f8fa"), (R.WindowText, "#172b4d"),
+        (R.Base, "#ffffff"), (R.AlternateBase, "#f3f6f9"),
+        (R.Text, "#172b4d"), (R.PlaceholderText, "#7a8a9a"),
+        (R.Button, "#ffffff"), (R.ButtonText, "#24415f"),
+        (R.ToolTipBase, "#ffffff"), (R.ToolTipText, "#172b4d"),
+        (R.Highlight, "#dceaf6"), (R.HighlightedText, "#102a43"),
+    ):
+        palette.setColor(role, QColor(color))
+    app.setPalette(palette)
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    use_light_theme(app)
     window = RedactorApp()
     window.show()
     sys.exit(app.exec())
