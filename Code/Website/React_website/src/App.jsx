@@ -16,6 +16,75 @@ function ToolPage({ title, subtitle, children }) {
   );
 }
 
+// In-app replacements for window.confirm / window.prompt. Browsers offer a
+// "prevent this page from creating additional dialogs" checkbox; once ticked,
+// confirm() silently returns false and every delete/rename stops working.
+function DialogModal({ dialog, onClose }) {
+  const [value, setValue] = useState(dialog.initial ?? '');
+  const isPrompt = dialog.kind === 'prompt';
+  const submit = () => onClose(isPrompt ? value : true);
+  const cancel = () => onClose(isPrompt ? null : false);
+  const okRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') cancel(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (!isPrompt) okRef.current?.focus(); }, [isPrompt]);
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={dialog.title} onClick={cancel}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <h2>{dialog.title}</h2>
+        {dialog.message && <p style={{ whiteSpace: 'pre-line' }}>{dialog.message}</p>}
+        {isPrompt && (
+          <input
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && value.trim()) submit(); }}
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+        )}
+        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+          <button type="button" className="annotate-item-delete" onClick={cancel}>Cancel</button>
+          <button
+            ref={okRef}
+            type="button"
+            className="run-search"
+            disabled={isPrompt && !value.trim()}
+            onClick={submit}
+            style={dialog.danger ? { background: '#981e32', borderColor: '#981e32' } : undefined}
+          >
+            {dialog.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// const { confirm, prompt, dialogElement } = useDialog();   render {dialogElement} somewhere in the component.
+//   await confirm('Delete this?')            -> true / false
+//   await prompt('Rename corpus', 'Old')     -> new text, or null if cancelled
+function useDialog() {
+  const [dialog, setDialog] = useState(null);
+  const resolverRef = useRef(null);
+  const open = (config) => new Promise(resolve => { resolverRef.current = resolve; setDialog(config); });
+  const close = (result) => {
+    resolverRef.current?.(result);
+    resolverRef.current = null;
+    setDialog(null);
+  };
+  const confirm = (message, { title = 'Are you sure?', confirmLabel = 'Delete', danger = true } = {}) =>
+    open({ kind: 'confirm', title, message, confirmLabel, danger }).then(r => r === true);
+  const prompt = (title, initial = '') =>
+    open({ kind: 'prompt', title, initial, confirmLabel: 'Save' }).then(r => (typeof r === 'string' ? r : null));
+  return { confirm, prompt, dialogElement: dialog ? <DialogModal dialog={dialog} onClose={close} /> : null };
+}
+
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -606,6 +675,7 @@ function AnnotateTool({ uploadedFiles }) {
   const [activeLocationId, setActiveLocationId] = useState(null);
   const [hoverInfo, setHoverInfo] = useState(null); // { note, x, y }
   const [saving, setSaving] = useState(false);
+  const { confirm, dialogElement } = useDialog();
   const [annotateError, setAnnotateError] = useState('');
   const textRef = useRef(null);
   const docPanelRef = useRef(null);
@@ -808,7 +878,7 @@ function AnnotateTool({ uploadedFiles }) {
 
   // Removes this tag's annotations from the selected files.
   const deleteTag = async (tag) => {
-    if (!window.confirm(`Delete the tag "${tag.note}" everywhere? This removes all ${tag.total} of its annotations across every file.`)) return;
+    if (!(await confirm(`Delete the tag "${tag.note}" everywhere? This removes all ${tag.total} of its annotations across every file.`, { title: 'Delete tag' }))) return;
     setAnnotateError('');
     try {
       await api.deleteGroup(tag.id);
@@ -1160,6 +1230,7 @@ function AnnotateTool({ uploadedFiles }) {
           </div>
         </div>
       </div>
+      {dialogElement}
     </ToolPage>
   );
 }
@@ -1590,6 +1661,7 @@ function DocumentManager({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { confirm, prompt, dialogElement } = useDialog();
   const [newCorpus, setNewCorpus] = useState('');
   const [selected, setSelected] = useState(() => new Set());
   const [previewId, setPreviewId] = useState(null);   // read-only view: the file being read
@@ -1724,7 +1796,7 @@ function DocumentManager({
     const n = selected.size;
     const names = files.filter(f => selected.has(f.id)).slice(0, 5).map(f => `• ${f.name}`).join('\n');
     const more = n > 5 ? `\n…and ${n - 5} more` : '';
-    if (!window.confirm(`Delete ${n} file${n !== 1 ? 's' : ''} and all of their annotations? This cannot be undone.\n\n${names}${more}`)) return;
+    if (!(await confirm(`Delete ${n} file${n !== 1 ? 's' : ''} and all of their annotations? This cannot be undone.\n\n${names}${more}`, { title: 'Delete files', confirmLabel: `Delete ${n}` }))) return;
     setBusy(true); setError(''); setStatus('');
     try {
       const { succeeded, failures } = await removeFiles([...selected]);
@@ -1982,8 +2054,8 @@ function DocumentManager({
               <span className="file-name">{c.name}</span>
               <button
                 type="button" className="annotate-item-delete"
-                onClick={() => {
-                  const n = window.prompt('Rename corpus', c.name);
+                onClick={async () => {
+                  const n = await prompt('Rename corpus', c.name);
                   if (n?.trim()) run(() => renameCorpus(c.id, n));
                 }}
               >
@@ -1991,10 +2063,11 @@ function DocumentManager({
               </button>
               <button
                 type="button" className="annotate-item-delete"
-                onClick={() =>
-                  window.confirm(`Delete corpus "${c.name}"? Its files will become unassigned, not deleted.`) &&
-                  run(() => deleteCorpus(c.id))
-                }
+                onClick={async () => {
+                  if (await confirm(`Delete corpus "${c.name}"? Its files will become unassigned, not deleted.`, { title: 'Delete corpus' })) {
+                    run(() => deleteCorpus(c.id));
+                  }
+                }}
               >
                 Delete
               </button>
@@ -2085,6 +2158,7 @@ function DocumentManager({
         )}
         </div>
       </div>
+      {dialogElement}
     </ToolPage>
   );
 }
